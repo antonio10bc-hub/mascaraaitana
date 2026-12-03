@@ -56,6 +56,13 @@ h1 span{color:var(--muted);font-weight:400}
 button{font:inherit;color:inherit;cursor:pointer;-webkit-tap-highlight-color:transparent;touch-action:manipulation}
 .btn{background:var(--surface);border:1px solid var(--line);border-radius:8px;height:36px;min-width:36px;padding:0 10px;font-size:13px;font-weight:500;white-space:nowrap;transition:transform .4s var(--spring),border-color .2s ease}
 .btn:active{transform:scale(.92);transition-duration:.1s}
+.bar{display:flex;align-items:center;justify-content:space-between;gap:12px}
+.streak{display:inline-flex;align-items:center;gap:6px;height:36px;padding:0 12px 0 10px;background:var(--surface);border:1px solid var(--line);border-radius:9px;font-size:13px;font-weight:500;color:var(--muted);white-space:nowrap}
+.streak b{font-family:var(--mono);font-weight:500;font-size:15px;color:var(--fg)}
+.streak svg{width:16px;height:16px;flex:none;color:var(--line);transition:color .3s ease}
+.streak.on svg{color:var(--mark)}
+.streak.pop svg{animation:pop .6s var(--spring)}
+@keyframes pop{0%{transform:scale(.4)}100%{transform:none}}
 .seg{position:relative;display:inline-flex;background:var(--surface);border:1px solid var(--line);border-radius:9px;padding:3px;gap:2px;align-self:flex-start}
 .seg .ind{position:absolute;top:3px;bottom:3px;left:0;border-radius:6px;background:var(--fg);transition:transform .42s cubic-bezier(.3,1.2,.5,1),width .42s cubic-bezier(.3,1.2,.5,1)}
 .seg button{position:relative;z-index:1;border:0;background:transparent;border-radius:6px;padding:6px 14px;font-size:13px;font-weight:500;color:var(--muted);transition:color .3s ease}
@@ -124,10 +131,13 @@ button:focus-visible{outline:2px solid var(--mark);outline-offset:2px}
     <p class="hello" id="hello">Hola Aitana :)</p>
     <button class="avatar" id="avatar" aria-label="Cuenta" hidden></button>
   </div>
+  <div class="bar">
   <div class="seg" role="group" aria-label="Vista">
     <span class="ind" id="ind" aria-hidden="true"></span>
     <button id="vMonth" aria-pressed="true">Mes</button>
     <button id="vYear" aria-pressed="false">Año</button>
+  </div>
+  <div class="streak" id="streak" aria-live="polite"><svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M12 2c.6 3.4 4.7 5.6 4.7 10.3A4.7 4.7 0 0 1 12 17a4.7 4.7 0 0 1-4.7-4.7c0-1.8.8-3.2 1.7-4.3.2 1.6 1 2.6 2 2.9C10.4 8 11 4.6 12 2Zm-6.5 9.6C4.6 13 4 14.6 4 16.3 4 20 7.6 22 12 22s8-2 8-5.7c0-1.9-.8-3.6-2-5 .2 3.7-2.3 7.3-6 7.3s-6.6-3.1-6.5-7Z"/></svg><span><b id="streakN">0</b> <span id="streakL">días</span></span></div>
   </div>
   <header>
     <div style="min-width:0">
@@ -510,12 +520,23 @@ $("avatar").onclick=()=>{
   bg.onpointerdown=e=>{e.preventDefault();close()};
   pk.onclick=e=>{if(e.target.closest("[data-x=out]")){close();logout()}};
 };
+/* Racha de uso: cada día que se abre la app suma 1; si pasa un día sin abrirla, vuelve a 1 */
+function streak(){
+  const d=new Date(),k=key(d.getFullYear(),d.getMonth(),d.getDate()),y=new Date(d);y.setDate(d.getDate()-1);
+  const yk=key(y.getFullYear(),y.getMonth(),y.getDate()),SK=`mascara-luces-streak${user?":"+user.sub:""}`;
+  let st={last:"",n:0};try{st=JSON.parse(localStorage.getItem(SK))||st}catch(e){}
+  const grew=st.last!==k;
+  if(grew){st={last:k,n:st.last===yk?st.n+1:1};try{localStorage.setItem(SK,JSON.stringify(st))}catch(e){}}
+  const el=$("streak");$("streakN").textContent=st.n;$("streakL").textContent=st.n===1?"día":"días";
+  el.classList.toggle("on",st.n>0);el.setAttribute("aria-label",`Racha de ${st.n} ${st.n===1?"día":"días"}`);
+  if(grew&&!reduce){el.classList.remove("pop");void el.offsetWidth;el.classList.add("pop")}
+}
 let started=false;
 function start(){
   if(started)return;started=true;
   initRemind();
-  pull();
-  document.addEventListener("visibilitychange",()=>{if(document.visibilityState==="visible")pull()});
+  pull();streak();
+  document.addEventListener("visibilitychange",()=>{if(document.visibilityState==="visible"){pull();streak()}});
   addEventListener("online",pull);
 }
 if(location.protocol.startsWith("http")){

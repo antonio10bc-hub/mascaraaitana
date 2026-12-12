@@ -1,4 +1,4 @@
-const C="mascara-v6";
+const C="mascara-v7";
 const SHELL=["/","/icon.svg","/apple-touch-icon.png","/manifest.webmanifest","/icon-192.png","/icon-512.png"];
 self.addEventListener("install",e=>{e.waitUntil(caches.open(C).then(c=>c.addAll(SHELL)));self.skipWaiting()});
 self.addEventListener("activate",e=>{e.waitUntil(caches.keys().then(ks=>Promise.all(ks.filter(k=>k!==C).map(k=>caches.delete(k)))).then(()=>self.clients.claim()))});
@@ -28,7 +28,8 @@ self.addEventListener("push",e=>{
   }));
 });
 const pad=n=>String(n).padStart(2,"0");
-const today=()=>{const d=new Date();return `${d.getFullYear()}-${pad(d.getMonth()+1)}-${pad(d.getDate())}`};
+const ymd=d=>`${d.getFullYear()}-${pad(d.getMonth()+1)}-${pad(d.getDate())}`;
+const today=()=>ymd(new Date());
 self.addEventListener("notificationclick",e=>{
   e.notification.close();
   if(e.action==="no")return;
@@ -36,7 +37,10 @@ self.addEventListener("notificationclick",e=>{
     const wins=await clients.matchAll({type:"window",includeUncontrolled:true});
     if(e.action==="yes"){
       const day=today();
-      try{await fetch("/api/marks",{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify({day})})}catch(_){}
+      const y=new Date();y.setDate(y.getDate()-1);
+      const post=(u,b)=>fetch(u,{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify(b)}).catch(()=>{});
+      // Marca el día y cuenta como uso para la racha
+      await Promise.all([post("/api/marks",{day}),post("/api/streak",{today:day,yesterday:ymd(y)})]);
       wins.forEach(w=>w.postMessage({type:"marked",day}));
       return;
     }

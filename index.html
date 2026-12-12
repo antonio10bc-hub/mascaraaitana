@@ -62,6 +62,8 @@ button{font:inherit;color:inherit;cursor:pointer;-webkit-tap-highlight-color:tra
 .streak svg{width:16px;height:16px;flex:none;color:var(--line);transition:color .3s ease}
 .streak.on svg{color:var(--mark)}
 .streak.pop svg{animation:pop .6s var(--spring)}
+.toast{position:fixed;left:50%;bottom:calc(20px + env(safe-area-inset-bottom));transform:translate(-50%,16px);opacity:0;z-index:50;background:var(--fg);color:var(--bg);font-size:13px;font-weight:500;padding:9px 14px;border-radius:10px;box-shadow:0 6px 20px rgba(0,0,0,.18);pointer-events:none;transition:opacity .25s ease,transform .4s var(--spring);white-space:nowrap}
+.toast.show{opacity:1;transform:translate(-50%,0)}
 @keyframes pop{0%{transform:scale(.4)}100%{transform:none}}
 .seg{position:relative;display:inline-flex;background:var(--surface);border:1px solid var(--line);border-radius:9px;padding:3px;gap:2px;align-self:flex-start}
 .seg .ind{position:absolute;top:3px;bottom:3px;left:0;border-radius:6px;background:var(--fg);transition:transform .42s cubic-bezier(.3,1.2,.5,1),width .42s cubic-bezier(.3,1.2,.5,1)}
@@ -520,16 +522,35 @@ $("avatar").onclick=()=>{
   bg.onpointerdown=e=>{e.preventDefault();close()};
   pk.onclick=e=>{if(e.target.closest("[data-x=out]")){close();logout()}};
 };
-/* Racha de uso: cada día que se abre la app suma 1; si pasa un día sin abrirla, vuelve a 1 */
-function streak(){
+/* Racha de uso diario (en la nube por usuario, con copia local): abrir la app un día suma 1; si pasa un día entero sin abrirla, vuelve a 1 */
+let streakBusy=false;
+async function streak(){
+  if(streakBusy)return;streakBusy=true;
   const d=new Date(),k=key(d.getFullYear(),d.getMonth(),d.getDate()),y=new Date(d);y.setDate(d.getDate()-1);
   const yk=key(y.getFullYear(),y.getMonth(),y.getDate()),SK=`mascara-luces-streak${user?":"+user.sub:""}`;
-  let st={last:"",n:0};try{st=JSON.parse(localStorage.getItem(SK))||st}catch(e){}
-  const grew=st.last!==k;
-  if(grew){st={last:k,n:st.last===yk?st.n+1:1};try{localStorage.setItem(SK,JSON.stringify(st))}catch(e){}}
-  const el=$("streak");$("streakN").textContent=st.n;$("streakL").textContent=st.n===1?"día":"días";
+  let prev={last:"",n:0};try{prev=JSON.parse(localStorage.getItem(SK))||prev}catch(e){}
+  let st,lost;
+  try{
+    if(!location.protocol.startsWith("http"))throw 0;
+    const r=await fetch("/api/streak",{method:"POST",cache:"no-store",headers:{"content-type":"application/json"},body:JSON.stringify({today:k,yesterday:yk,local:prev})});
+    if(!r.ok)throw 0;
+    const j=await r.json();st={last:j.last,n:j.n};lost=j.lost;
+  }catch(e){ // sin conexión: se calcula en el dispositivo
+    st=prev.last===k?prev:{last:k,n:prev.last===yk?prev.n+1:1};lost=prev.last!==k&&prev.n>0&&prev.last!==yk;
+  }
+  try{localStorage.setItem(SK,JSON.stringify(st))}catch(e){}
+  streakBusy=false;
+  const el=$("streak"),grew=st.n!==+$("streakN").textContent;
+  $("streakN").textContent=st.n;$("streakL").textContent=st.n===1?"día":"días";
   el.classList.toggle("on",st.n>0);el.setAttribute("aria-label",`Racha de ${st.n} ${st.n===1?"día":"días"}`);
   if(grew&&!reduce){el.classList.remove("pop");void el.offsetWidth;el.classList.add("pop")}
+  const LK=SK+":lost";
+  if(lost&&localStorage.getItem(LK)!==k){try{localStorage.setItem(LK,k)}catch(e){}toast("Perdiste la racha. Vuelves a empezar.")}
+}
+function toast(msg){
+  const t=document.createElement("div");t.className="toast";t.setAttribute("role","status");t.textContent=msg;
+  document.body.appendChild(t);requestAnimationFrame(()=>t.classList.add("show"));
+  setTimeout(()=>{t.classList.remove("show");setTimeout(()=>t.remove(),400)},3200);
 }
 let started=false;
 function start(){
